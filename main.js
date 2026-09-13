@@ -29,27 +29,6 @@ const UI = {
         line.innerText = `[${time}] ${msg}`;
         box.appendChild(line);
         box.scrollTop = box.scrollHeight;
-    },
-    processing: (state, total = 0) => {
-        const btn = document.getElementById('startBtn');
-        const spinner = document.getElementById('btnSpinner');
-        const text = document.getElementById('btnText');
-        const barWrap = document.getElementById('progressContainer');
-        const bar = document.getElementById('progressBar');
-        if (state) {
-            btn.disabled = true;
-            spinner.style.display = 'block';
-            text.innerText = `Đang xử lý (0/${total})...`;
-            barWrap.style.display = 'block';
-            bar.style.width = '0%';
-        } else {
-            btn.disabled = false;
-            spinner.style.display = 'none';
-            text.innerText = 'Bắt đầu Fetch Dữ Liệu';
-            setTimeout(() => {
-                barWrap.style.display = 'none';
-            }, 2000);
-        }
     }
 };
 
@@ -110,11 +89,6 @@ function updateStats() {
     el.dataset.lastFull = html;
 }
 
-function toggleConfig() {
-    const type = document.querySelector('input[name="sourceType"]:checked').value;
-    document.getElementById('customConfigBox').style.display = (type === 'custom') ? 'flex' : 'none';
-}
-
 function switchTab(tabName) {
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
     document.querySelector(`button[onclick="switchTab('${tabName}')"]`).classList.add('active');
@@ -123,8 +97,8 @@ function switchTab(tabName) {
 }
 
 /* ================= DRAWER MENU (MOBILE) ================= */
-// Trên mobile, 2 tab "Lấy dữ liệu" và "Tìm kiếm & Thay thế" được gom vào 1
-// drawer trượt ra từ cạnh trái, mở/đóng bằng nút hamburger trên header.
+// Trên mobile, tab "Tìm kiếm & Thay thế" được gom vào 1 drawer trượt ra từ cạnh trái,
+// mở/đóng bằng nút hamburger trên header.
 // Khi drawer đóng lại, Text Editor chiếm trọn màn hình chính.
 const sidebarEl = document.getElementById('sidebar');
 const sidebarBackdrop = document.getElementById('sidebarBackdrop');
@@ -361,14 +335,10 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // Ctrl + Enter: Hành động tùy Tab
+    // Ctrl + Enter: Thay thế Hết (chỉ còn 1 tab duy nhất là Tìm kiếm & Thay thế)
     if (isCtrl && e.key === 'Enter') {
         e.preventDefault();
-        if (document.getElementById('tab-fetch').classList.contains('active')) {
-            startFetch();
-        } else if (document.getElementById('tab-search').classList.contains('active')) {
-            replaceAll();
-        }
+        replaceAll();
     }
 });
 
@@ -625,178 +595,6 @@ function runAllPresets() {
     closePresetModal();
 }
 
-/* ================= WATTPAD.COM SPECIFIC FUNCTIONS ================= */
-function extractWattpadCOMContent(html, isFirstPage) {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    let title = "";
-    let content = "";
-
-    if (isFirstPage) {
-        const titleTag = doc.querySelector('h1.h2');
-        if (titleTag) {
-            title = titleTag.textContent.trim().toUpperCase();
-        }
-    }
-
-    const paragraphs = doc.querySelectorAll('p[data-p-id]');
-    paragraphs.forEach(p => {
-        p.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
-        let txt = p.textContent.trim();
-        if (txt) content += txt + "\n\n";
-    });
-
-    return { title, content };
-}
-
-async function fetchWattpadCOM(url) {
-    const encodedUrl = encodeURIComponent(url);
-    const proxies = [
-        `https://api.allorigins.win/raw?url=${encodedUrl}`,
-        `https://api.codetabs.com/v1/proxy?quest=${encodedUrl}`,
-        `https://corsproxy.io/?${encodedUrl}`,
-        `https://thingproxy.freeboard.io/fetch/${url}`
-    ];
-
-    for (let i = 0; i < proxies.length; i++) {
-        try {
-            const response = await fetch(proxies[i]);
-            if (response.ok) {
-                const html = await response.text();
-                if (html && html.length > 1000) {
-                    return html;
-                }
-            }
-        } catch (e) {
-            if (i === proxies.length - 1) {
-                UI.log(`  ⚠️ Tất cả proxy thất bại`, 'warn');
-            }
-        }
-    }
-    return null;
-}
-
-async function processWattpadCOMContent(links) {
-    const editor = document.getElementById("editor");
-    let output = "";
-    let successCount = 0;
-    let failedLinks = [];
-    let linksWithMissingPages = [];
-
-    for (let i = 0; i < links.length; i++) {
-        const baseUrl = links[i].trim();
-        const linkIndex = i + 1;
-        UI.log(`📖 [${linkIndex}/${links.length}] Xử lý: ${baseUrl}`, "info");
-
-        let fullText = "";
-        let page = 1;
-        let hasNext = true;
-        let lastPageContent = "";
-        let pageCount = 0;
-        let missingPages = [];
-        let chapterTitle = "";
-        let allPages = [];
-        let lastSuccessfulPage = 0;
-
-        while (hasNext) {
-            const currentUrl = page === 1 ? baseUrl : `${baseUrl}/page/${page}`;
-            UI.log(`  📄 Đang tải trang ${page}...`, "info");
-
-            const html = await fetchWattpadCOM(currentUrl);
-
-            if (html) {
-                const { title, content } = extractWattpadCOMContent(html, page === 1);
-                
-                if (page === 1 && title) {
-                    chapterTitle = title;
-                }
-                
-                if (content.length > 50 && content !== lastPageContent) {
-                    allPages[page] = content;
-                    lastPageContent = content;
-                    pageCount++;
-                    lastSuccessfulPage = page;
-                    
-                    if (html.includes(`/page/${page + 1}`)) {
-                        page++;
-                        await new Promise(r => setTimeout(r, 300));
-                    } else {
-                        hasNext = false;
-                        UI.log(`  🔚 Không còn trang tiếp theo, kết thúc.`, "info");
-                    }
-                } else {
-                    if (content.length <= 50) {
-                        UI.log(`  ⚠️ Trang ${page}: Nội dung quá ngắn (${content.length} ký tự), kết thúc.`, "warn");
-                    }
-                    hasNext = false;
-                }
-            } else {
-                missingPages.push(page);
-                allPages[page] = null;
-                UI.log(`  ❌ Trang ${page}: Tải thất bại, đánh dấu là trang thiếu`, "error");
-                
-                if (lastSuccessfulPage > 0 && page - lastSuccessfulPage <= 2) {
-                    page++;
-                    await new Promise(r => setTimeout(r, 300));
-                } else {
-                    hasNext = false;
-                }
-            }
-        }
-
-        if (pageCount > 0) {
-            successCount++;
-            
-            let linkContent = `=== LINK ${linkIndex} ===\n`;
-            linkContent += `(${pageCount}/${pageCount + missingPages.length} trang - ${missingPages.length} trang thiếu)\n\n`;
-            
-            if (chapterTitle) {
-                linkContent += `[${chapterTitle}]\n\n`;
-            }
-            
-            let maxPage = Math.max(...Object.keys(allPages).map(Number).filter(p => !isNaN(p)));
-            for (let p = 1; p <= maxPage; p++) {
-                if (allPages[p] !== undefined) {
-                    if (allPages[p] === null) {
-                        linkContent += `ĐANG THIẾU TRANG ${p}\n\n`;
-                    } else {
-                        linkContent += `${allPages[p]}\n`;
-                    }
-                }
-            }
-            
-            linkContent += `========================\n\n`;
-            output += linkContent;
-            
-            let logMsg = `✅ Link ${linkIndex} HOÀN THÀNH: ${pageCount} trang thành công`;
-            if (missingPages.length > 0) {
-                logMsg += `, ${missingPages.length} trang thiếu (${missingPages.join(', ')})`;
-                linksWithMissingPages.push({ url: baseUrl, missing: missingPages });
-            }
-            UI.log(logMsg, missingPages.length > 0 ? "warn" : "success");
-        } else {
-            failedLinks.push(baseUrl);
-            output += `\n=== LỖI: ${baseUrl} ===\n\n`;
-            UI.log(`❌ Link ${linkIndex} THẤT BẠI: Không có nội dung nào được tải`, "error");
-        }
-        
-        document.getElementById('progressBar').style.width = `${Math.round(((i+1)/links.length)*100)}%`;
-        document.getElementById('btnText').innerText = `Đang xử lý (${i+1}/${links.length})...`;
-        
-        if (i < links.length - 1) {
-            await new Promise(r => setTimeout(r, 500));
-        }
-    }
-    
-    editor.value = output;
-    return { 
-        successCount, 
-        totalLinks: links.length, 
-        failedLinks, 
-        linksWithMissingPages 
-    };
-}
-
 /* ================= ADVANCED FIND & REPLACE ENGINE ================= */
 let searchState = {
     matches: [],
@@ -984,143 +782,7 @@ function replaceAll() {
     }
 }
 
-/* ================= DECODE OBFUSCATED HTML (float left/right) ================= */
-// Giải mã các span float trong PHẠM VI 1 node (thường là 1 thẻ <p>), trả về
-// 1 chuỗi văn bản duy nhất cho đoạn đó (chưa có \n).
-function decodeFloatSpansIn(root) {
-    const spans = root.querySelectorAll('span[style*="float: left"], span[style*="float: right"], span[style*="float:left"], span[style*="float:right"]');
-    if (spans.length === 0) return '';
-
-    // Gom các span theo container cha (inline-block)
-    const containerMap = new Map();
-    spans.forEach(span => {
-        let container = span.parentElement;
-        // Nếu container không phải span hoặc không có inline-block, dùng chính span
-        if (!container || container.tagName !== 'SPAN' || !container.style.display?.includes('inline-block')) {
-            container = span;
-        }
-        if (!containerMap.has(container)) containerMap.set(container, []);
-        const style = span.getAttribute('style') || '';
-        const isLeft = style.includes('float: left') || style.includes('float:left');
-        const isRight = style.includes('float: right') || style.includes('float:right');
-        let type = 'unknown';
-        if (isLeft) type = 'left';
-        else if (isRight) type = 'right';
-        const text = span.textContent || '';
-        if (text) containerMap.get(container).push({ text, type });
-    });
-
-    // Lấy danh sách container theo thứ tự xuất hiện trong DOM (trong phạm vi root)
-    const containerNodes = [];
-    const seen = new Set();
-    root.querySelectorAll('span').forEach(span => {
-        if (containerMap.has(span) && !seen.has(span)) {
-            seen.add(span);
-            containerNodes.push(span);
-        }
-    });
-    if (containerNodes.length === 0) {
-        containerMap.forEach((_, container) => containerNodes.push(container));
-    }
-
-    // Ghép từng container: left theo thứ tự, right đảo ngược
-    let resultParts = [];
-    containerNodes.forEach(container => {
-        const items = containerMap.get(container) || [];
-        if (items.length === 0) return;
-        const leftItems = items.filter(item => item.type === 'left');
-        const rightItems = items.filter(item => item.type === 'right');
-        const leftText = leftItems.map(item => item.text).join('');
-        const rightText = rightItems.map(item => item.text).reverse().join('');
-        const combined = leftText + rightText;
-        if (combined) resultParts.push(combined);
-    });
-
-    return resultParts.join(' ');
-}
-
-function decodeObfuscatedHtml(htmlString) {
-    if (!htmlString || htmlString.trim() === '') return '';
-
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(htmlString, 'text/html');
-
-    // Tìm tất cả span có float left/right
-    const allSpans = doc.querySelectorAll('span[style*="float: left"], span[style*="float: right"], span[style*="float:left"], span[style*="float:right"]');
-    if (allSpans.length === 0) {
-        // Không có obfuscate: vẫn tách đoạn theo <p> để giữ dòng trống giữa các đoạn
-        const paras = Array.from(doc.querySelectorAll('p'))
-            .map(p => (p.textContent || '').trim())
-            .filter(Boolean);
-        return paras.length > 0 ? paras.join('\n\n') : (doc.body.textContent || '');
-    }
-
-    // Có <p>: giải mã riêng từng <p> rồi nối các đoạn bằng 1 dòng trống.
-    // Không có <p> (obfuscate tràn lan ở body): giải mã cả khối như 1 đoạn.
-    const pNodes = Array.from(doc.querySelectorAll('p'));
-    let finalText;
-    if (pNodes.length > 0) {
-        const paragraphs = pNodes
-            .map(p => decodeFloatSpansIn(p) || p.textContent || '')
-            .map(t => t.trim())
-            .filter(Boolean);
-        finalText = paragraphs.join('\n\n');
-    } else {
-        finalText = decodeFloatSpansIn(doc.body);
-    }
-
-    // Xử lý entity HTML (nếu còn) mà không làm mất dòng trống giữa các đoạn
-    finalText = finalText
-        .split('\n\n')
-        .map(part => {
-            const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = part;
-            const decodedPart = tempDiv.textContent || tempDiv.innerText || part;
-            return decodedPart.replace(/\s+/g, ' ').trim();
-        })
-        .filter(Boolean)
-        .join('\n\n');
-
-    return finalText;
-}
-
-/* ================= CORE FETCH LOGIC (có tích hợp giải mã obfuscate) ================= */
-async function stableFetch(url) {
-    const fetchWithTimeout = async (target, timeout = 6000) => {
-        const controller = new AbortController();
-        const id = setTimeout(() => controller.abort(), timeout);
-        try {
-            const res = await fetch(target, {
-                signal: controller.signal
-            });
-            clearTimeout(id);
-            return res.ok ? await res.text() : null;
-        } catch {
-            return null;
-        }
-    };
-
-    const encoded = encodeURIComponent(url);
-    const proxies = [
-        `https://api.allorigins.win/raw?url=${encoded}`,
-        `https://api.codetabs.com/v1/proxy?quest=${encoded}`,
-        `https://corsproxy.io/?${encoded}`,
-        `https://thingproxy.freeboard.io/fetch/${url}`
-    ];
-
-    for (let i = 0; i < proxies.length; i++) {
-        UI.log(`Layer ${i+1} connecting...`, 'info');
-        const html = await fetchWithTimeout(proxies[i]);
-        if (html && html.length > 50) {
-            if (i > 0) UI.log(`✅ Layer ${i+1} backup success!`, 'success');
-            return html;
-        } else {
-            UI.log(`⚠️ Layer ${i+1} failed/blocked.`, 'warn');
-        }
-    }
-    return null;
-}
-
+/* ================= GET SMART TEXT (dùng cho Render HTML) ================= */
 function getSmartText(node) {
     if (!node) return '';
     if (node.nodeType === 3) return node.textContent;
@@ -1141,7 +803,6 @@ function getSmartText(node) {
                                 style.includes('line-height:0.');
 
             if (isHiddenOffscreen || isHiddenZIndex || isMicroText) {
-                // SỬA Ở ĐÂY: Trả về thông báo thay vì chuỗi rỗng
                 return '\n[ĐÃ XOÁ PHẦN TEXT ẨN]\n'; 
             }
         }
@@ -1149,7 +810,6 @@ function getSmartText(node) {
         try {
             const computedStyle = window.getComputedStyle(node);
             if (computedStyle && computedStyle.display === 'none') {
-                // SỬA Ở ĐÂY: Trả về thông báo thay vì chuỗi rỗng
                 return '\n[ĐÃ XOÁ PHẦN TEXT ẨN]\n';
             }
         } catch(e) {}
@@ -1168,172 +828,7 @@ function getSmartText(node) {
     return '';
 }
 
-async function startFetch() {
-    const links = document.getElementById("links").value.trim().split("\n").filter(x => x.trim());
-    if (!links.length) return UI.toast("Vui lòng nhập link!", "error");
-
-    const hiddenRule = document.getElementById("hiddenCode").value.trim();
-    const type = document.querySelector('input[name="sourceType"]:checked').value;
-    const selector = document.getElementById("customSelectors").value.trim();
-    const editor = document.getElementById("editor");
-
-    if (type === 'wattpadcom') {
-        UI.processing(true, links.length);
-        document.getElementById('logBox').innerHTML = '';
-        editor.value = "";
-        UI.log("🚀 KHỞI ĐỘNG HỆ THỐNG WATTPAD.COM...", "info");
-        UI.log("📊 Sử dụng 4 lớp proxy dự phòng", "info");
-        
-        const result = await processWattpadCOMContent(links);
-        
-        UI.processing(false);
-        updateStats();
-        closeSidebar(); // Đóng menu, hiện ngay nội dung vừa fetch trên Text Editor
-        
-        let summary = `🎯 TỔNG KẾT WATTPAD.COM:\n`;
-        summary += `• Tổng link: ${result.totalLinks}\n`;
-        summary += `• Thành công: ${result.successCount}\n`;
-        summary += `• Thất bại: ${result.failedLinks.length}\n`;
-        
-        if (result.failedLinks.length > 0) {
-            summary += `\n📋 DANH SÁCH LINK THẤT BẠI:\n`;
-            result.failedLinks.forEach(link => {
-                summary += `  ❌ ${link}\n`;
-            });
-        }
-        
-        if (result.linksWithMissingPages.length > 0) {
-            summary += `\n⚠️ CÁC LINK CÓ TRANG THIẾU:\n`;
-            result.linksWithMissingPages.forEach(item => {
-                summary += `  • ${item.url} (thiếu trang: ${item.missing.join(', ')})\n`;
-            });
-        }
-        
-        UI.log(summary, result.failedLinks.length > 0 ? "warn" : "success");
-        UI.toast(`Hoàn tất! ${result.successCount}/${result.totalLinks} link thành công`, 
-                result.successCount === result.totalLinks ? "success" : "info");
-        return;
-    }
-
-    UI.processing(true, links.length);
-    document.getElementById('logBox').innerHTML = '';
-    editor.value = "";
-
-    let output = "";
-    let successCount = 0;
-    let failedLinks = [];
-
-    for (let i = 0; i < links.length; i++) {
-        const url = links[i].trim();
-        UI.log(`Fetching: ${url}`, 'info');
-        document.getElementById('progressBar').style.width = `${Math.round(((i+1)/links.length)*100)}%`;
-        document.getElementById('btnText').innerText = `Đang xử lý (${i+1}/${links.length})...`;
-
-        const html = await stableFetch(url);
-        if (!html) {
-            UI.log(`❌ Thất bại toàn bộ 4 Layers: ${url}`, 'error');
-            failedLinks.push(url);
-            output += `\n=== LỖI KẾT NỐI: ${url} ===\n\n`;
-            continue;
-        }
-
-        UI.log(`✅ Tải xong. Parsing HTML...`, 'success');
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(html, "text/html");
-
-        if (hiddenRule) {
-            try {
-                doc.querySelectorAll("*").forEach(el => {
-                    if (el.outerHTML.includes(hiddenRule) || el.className?.includes(hiddenRule)) {
-                        // Tạo một Text Node chứa thông báo và thay thế cho thẻ HTML rác
-                        const textNode = doc.createTextNode('\n[ĐÃ XOÁ PHẦN TEXT ẨN]\n');
-                        if (el.parentNode) {
-                            el.parentNode.replaceChild(textNode, el);
-                        }
-                    }
-                });
-            } catch {}
-        }
-
-        let text = "";
-
-        // ===== 1. Xác định đúng (các) node mục tiêu theo lựa chọn của người dùng TRƯỚC =====
-        let targetNodes = [];
-        if (type === 'custom' && selector) {
-            targetNodes = Array.from(doc.querySelectorAll(selector));
-        } else if (type === 'truyenfull') {
-            targetNodes = [doc.querySelector('#chapter-c')].filter(Boolean);
-        } else if (type === 'wattpadvn') {
-            targetNodes = [doc.querySelector('.truyen')].filter(Boolean);
-        } else {
-            targetNodes = [doc.body];
-        }
-
-        // ===== 2. KIỂM TRA OBFUSCATE (float left/right) CHỈ TRONG PHẠM VI NODE ĐÃ CHỌN =====
-        // (trước đây kiểm tra trên toàn bộ html thô -> dễ bị "dính" bởi float:left/right
-        //  nằm ở quảng cáo/widget khác trên trang, khiến selector/tag/class bị bỏ qua)
-        const scopeHtml = targetNodes.map(n => n.outerHTML || '').join('');
-        const isObfuscated = scopeHtml.includes('float: left') && scopeHtml.includes('float: right');
-
-        if (isObfuscated) {
-            UI.log('🔍 Phát hiện obfuscate (float left/right) trong vùng nội dung đã chọn → tiến hành giải mã...', 'info');
-            const decoded = targetNodes.map(n => decodeFloatSpansIn(n)).filter(Boolean).join('\n\n');
-            text = decoded || '';
-            if (!text) {
-                UI.log('⚠️ Giải mã không thành công, lấy text gốc', 'warn');
-                text = targetNodes.map(n => getSmartText(n)).join('\n\n');
-            } else {
-                UI.log('✅ Giải mã obfuscate thành công.', 'success');
-            }
-        } else {
-            // Xử lý thông thường theo selector (không obfuscate)
-            if (type === 'truyenfull') {
-                text = (doc.querySelector('.chapter-title')?.textContent || '') + "\n\n" +
-                    targetNodes.map(n => getSmartText(n)).join('\n\n');
-            } else if (type === 'wattpadvn') {
-                text = (doc.querySelector('.current-chapter')?.textContent || '') + "\n\n" +
-                    targetNodes.map(n => getSmartText(n)).join('\n\n');
-            } else {
-                text = targetNodes.map(n => getSmartText(n)).join('\n\n');
-            }
-        }
-
-        text = text.replace(/\u00A0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-        
-        // KIỂM TRA XEM LINK CÓ CHỨA TEXT ẨN ĐÃ BỊ XÓA KHÔNG
-        let warningLine = "";
-        if (text.includes("[ĐÃ XOÁ PHẦN TEXT ẨN]")) {
-            warningLine = `[LINK CÓ TEXT ẨN]\n`;
-            UI.log(`⚠️ Phát hiện text ẩn tại Link ${i+1}`, 'warn'); // Bật dòng này nếu muốn báo cả ra bảng Log
-        }
-
-        // Ghép vào output (Chèn dòng cảnh báo ngay dưới === LINK n ===)
-        output += `=== LINK ${i+1} ===\n${warningLine}${text}\n\n========================\n\n`;
-        successCount++;
-    }
-
-    output = output.replace(/\n{3,}/g, '\n\n');
-    editor.value = output;
-    updateStats();
-    UI.processing(false);
-    closeSidebar(); // Đóng menu, hiện ngay nội dung vừa fetch trên Text Editor
-
-    let summaryMsg = `\n=== 📊 TỔNG KẾT QUÁ TRÌNH ===\n`;
-    summaryMsg += `• Tổng số link: ${links.length}\n`;
-    summaryMsg += `• Thành công: ${successCount}\n`;
-    summaryMsg += `• Thất bại: ${failedLinks.length}`;
-
-    if (failedLinks.length > 0) {
-        summaryMsg += `\n\n[DANH SÁCH THẤT BẠI]:\n`;
-        failedLinks.forEach(l => summaryMsg += `- ${l}\n`);
-        UI.log(summaryMsg, 'error');
-    } else {
-        summaryMsg += `\n\n🎉 Tất cả hoàn hảo!`;
-        UI.log(summaryMsg, 'success');
-    }
-    UI.toast(`Hoàn tất! ${successCount}/${links.length} thành công`, 'success');
-}
-
+/* ================= CÁC HÀM XỬ LÝ VĂN BẢN ================= */
 function formatWattpad() {
     const editor = document.getElementById("editor");
     const oldContent = editor.value;

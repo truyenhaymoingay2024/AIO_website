@@ -1,12 +1,12 @@
 :root {
-	/* --- COLOR PALETTE 2025 --- */
-	--bg-app: #09090b;
-	--bg-panel: #121215;
-	--bg-surface: #18181b;
-	--bg-input: #202024;
+	/* --- COLOR PALETTE 2025 (Light mode – mặc định) --- */
+	--bg-app: #f8fafc;
+	--bg-panel: #ffffff;
+	--bg-surface: #ffffff;
+	--bg-input: #f1f5f9;
 
-	--border-base: rgba(255, 255, 255, 0.08);
-	--border-highlight: rgba(255, 255, 255, 0.15);
+	--border-base: rgba(0, 0, 0, 0.08);
+	--border-highlight: rgba(0, 0, 0, 0.15);
 
 	--primary: #3b82f6;
 	--primary-hover: #2563eb;
@@ -15,9 +15,24 @@
 	--success: #10b981;
 	--danger: #ef4444;
 	--warning: #f59e0b;
-	--text-main: #ececec;
-	--text-muted: #a1a1aa;
-	--text-dim: #52525b;
+	--text-main: #0f172a;
+	--text-muted: #64748b;
+	--text-dim: #94a3b8;
+
+	/* Các token phụ trước đây bị hardcode, tách ra để đổi được theo theme */
+	--body-bg-gradient: radial-gradient(circle at 50% 0%, #dbeafe 0%, transparent 40%);
+	--hover-bg: rgba(0, 0, 0, 0.03);
+	--hover-bg-strong: rgba(0, 0, 0, 0.05);
+	--editor-header-bg: rgba(0, 0, 0, 0.03);
+	--log-bg: #f8fafc;
+	--log-header-bg: rgba(0, 0, 0, 0.02);
+	--log-line-border: rgba(0, 0, 0, 0.05);
+	--progress-bg: rgba(0, 0, 0, 0.05);
+	--scrollbar-thumb: rgba(0, 0, 0, 0.15);
+	--scrollbar-thumb-hover: rgba(0, 0, 0, 0.25);
+	--selection-bg: rgba(59, 130, 246, 0.2);
+	--selection-bg-strong: rgba(59, 130, 246, 0.3);
+	--selection-text: #0f172a;
 
 	/* --- DIMENSIONS & SPACING --- */
 	--radius-lg: 12px;
@@ -28,6 +43,39 @@
 	--font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
 	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+	color-scheme: light dark;
+}
+
+/* Tự động chuyển sang bảng màu tối khi hệ điều hành / trình duyệt bật dark mode */
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg-app: #09090b;
+		--bg-panel: #121215;
+		--bg-surface: #18181b;
+		--bg-input: #202024;
+
+		--border-base: rgba(255, 255, 255, 0.08);
+		--border-highlight: rgba(255, 255, 255, 0.15);
+
+		--text-main: #ececec;
+		--text-muted: #a1a1aa;
+		--text-dim: #52525b;
+
+		--body-bg-gradient: radial-gradient(circle at 50% 0%, #1e293b 0%, transparent 40%);
+		--hover-bg: rgba(255, 255, 255, 0.03);
+		--hover-bg-strong: rgba(255, 255, 255, 0.05);
+		--editor-header-bg: rgba(0, 0, 0, 0.2);
+		--log-bg: #0f0f11;
+		--log-header-bg: rgba(255, 255, 255, 0.01);
+		--log-line-border: rgba(255, 255, 255, 0.03);
+		--progress-bg: rgba(255, 255, 255, 0.05);
+		--scrollbar-thumb: rgba(255, 255, 255, 0.1);
+		--scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
+		--selection-bg: rgba(59, 130, 246, 0.3);
+		--selection-bg-strong: rgba(59, 130, 246, 0.35);
+		--selection-text: #fff;
+	}
 }
 
 /* --- RESET & BASE --- */
@@ -40,7 +88,7 @@
 
 body {
 	background-color: var(--bg-app);
-	background-image: radial-gradient(circle at 50% 0%, #1e293b 0%, transparent 40%);
+	background-image: var(--body-bg-gradient);
 	color: var(--text-main);
 	font-family: var(--font-sans);
 	height: 100vh;
@@ -456,7 +504,7 @@ textarea {
 }
 
 .btn-secondary:hover {
-	background: rgba(255, 255, 255, 0.03);
+	background: var(--hover-bg);
 	border-color: var(--text-muted);
 }
 
@@ -467,7 +515,7 @@ textarea {
 	height: 300px;
 	flex-shrink: 0;
 	border-top: 1px solid var(--border-base);
-	background: #0f0f11;
+	background: var(--log-bg);
 }
 
 .log-header {
@@ -481,7 +529,7 @@ textarea {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	background: rgba(255, 255, 255, 0.01);
+	background: var(--log-header-bg);
 }
 
 .log-content {
@@ -496,7 +544,7 @@ textarea {
 
 .log-line {
 	padding: 2px 0;
-	border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+	border-bottom: 1px solid var(--log-line-border);
 	word-break: break-all;
 	white-space: pre-wrap;
 }
@@ -574,7 +622,7 @@ textarea {
 
 .editor-header {
 	padding: 8px 16px;
-	background: rgba(0, 0, 0, 0.2);
+	background: var(--editor-header-bg);
 	border-bottom: 1px solid var(--border-base);
 	display: flex;
 	flex-wrap: wrap;
@@ -648,14 +696,14 @@ textarea {
 .CodeMirror pre.CodeMirror-line-like { padding: 0 20px; }
 
 .CodeMirror-cursor { border-left: 1px solid var(--text-main) !important; }
-.CodeMirror-selected { background: rgba(59, 130, 246, 0.3) !important; }
-.CodeMirror-focused .CodeMirror-selected { background: rgba(59, 130, 246, 0.35) !important; }
+.CodeMirror-selected { background: var(--selection-bg) !important; }
+.CodeMirror-focused .CodeMirror-selected { background: var(--selection-bg-strong) !important; }
 .CodeMirror-gutters { display: none !important; }
 .CodeMirror-scrollbar-filler { background: transparent !important; }
 
 ::selection {
-	background: rgba(59, 130, 246, 0.3);
-	color: #fff;
+	background: var(--selection-bg-strong);
+	color: var(--selection-text);
 }
 
 /* --- FOOTER ACTIONS --- */
@@ -683,7 +731,7 @@ textarea {
 }
 
 .btn-action:hover {
-	background: rgba(255, 255, 255, 0.05);
+	background: var(--hover-bg-strong);
 	color: var(--text-main);
 }
 
@@ -713,7 +761,7 @@ textarea {
 
 .progress-wrapper {
 	height: 3px;
-	background: rgba(255, 255, 255, 0.05);
+	background: var(--progress-bg);
 	border-radius: 2px;
 	margin-top: 12px;
 	overflow: hidden;
@@ -907,8 +955,8 @@ textarea {
 /* --- SCROLLBARS --- */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 
 /* --- NAV CONTROLS (SEARCH) --- */
 .nav-controls {
